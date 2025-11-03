@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.windsurf</groupId>
+    <groupId>com.multipurpose</groupId>
     <artifactId>order-management-system</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>Order Management System</name>

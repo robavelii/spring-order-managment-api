@@ -4,13 +4,40 @@ spring:
   
   # Database Configuration
   datasource:
-    url: jdbc:postgresql://localhost:5432/oms_db
-    username: oms_user
-    password: ${DB_PASSWORD:changeit}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/multipurpose_oms}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
-      connection-timeout: 20000
+      connection-timeout: 30000
+      max-lifetime: 1800000
+      connection-init-sql: SELECT 1
+      validation-timeout: 5000
+  
+  # Flyway Configuration
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+    schemas: public
+    table: flyway_schema_history
+    validate-on-migrate: true
+    clean-on-validation-error: false
+    connect-retries: 3
+    default-schema: public
+    encoding: UTF-8
+    out-of-order: false
+    placeholder-prefix: ${
+    placeholder-suffix: }
+    placeholders:
+      app_user: multipurpose_oms_user
+    sql-migration-prefix: V
+    sql-migration-separator: __
+    sql-migration-suffixes: .sql
+    sql-migration-version-separator: __
   
   # JPA Configuration
   jpa:
@@ -64,7 +91,7 @@ logging:
   level:
     root: INFO
     org.springframework: INFO
-    com.windsurf.oms: DEBUG
+    com.multipurpose.oms: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
   file:
