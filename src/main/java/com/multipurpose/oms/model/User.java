@@ -30,6 +30,11 @@ import java.util.stream.Collectors;
        })
 public class User implements UserDetails {
     
+    @Override
+    public String getUsername() {
+        return username;
+    }
+    
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

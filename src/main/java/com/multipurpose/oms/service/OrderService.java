@@ -8,6 +8,8 @@ import com.multipurpose.oms.model.*;
 import com.multipurpose.oms.repository.OrderRepository;
 import com.multipurpose.oms.repository.ProductRepository;
 import com.multipurpose.oms.repository.UserRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -34,6 +36,9 @@ public class OrderService {
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final Counter ordersPlacedCounter;
+    private final Counter ordersFailedCounter;
+    private final Timer orderProcessingTimer;
 
     private static final String ORDER_PLACED_TOPIC = "order-placed";
     private static final String ORDER_PREFIX = "ORD";
@@ -74,7 +79,10 @@ public class OrderService {
 
     @Transactional
     public OrderDto createOrder(OrderDto orderDto) {
+        Timer.Sample sample = Timer.start();
         log.debug("Creating new order for customer: {}", orderDto.getCustomerId());
+        
+        try {
 
         // Check for idempotency
         if (orderDto.getIdempotencyKey() != null) {
@@ -131,10 +139,17 @@ public class OrderService {
         Order savedOrder = orderRepository.save(order);
         log.info("Created new order with id: {} and order number: {}", savedOrder.getId(), savedOrder.getOrderNumber());
 
-        // Publish OrderPlacedEvent to Kafka
-        publishOrderPlacedEvent(savedOrder);
-
-        return OrderDto.fromEntity(savedOrder);
+            // Publish OrderPlacedEvent to Kafka
+            publishOrderPlacedEvent(savedOrder);
+            
+            ordersPlacedCounter.increment();
+            return OrderDto.fromEntity(savedOrder);
+        } catch (Exception e) {
+            ordersFailedCounter.increment();
+            throw e;
+        } finally {
+            sample.stop(orderProcessingTimer);
+        }
     }
 
     @Transactional

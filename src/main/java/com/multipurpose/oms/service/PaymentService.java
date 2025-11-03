@@ -5,6 +5,9 @@ import com.multipurpose.oms.model.PaymentMethod;
 import com.multipurpose.oms.model.PaymentStatus;
 import com.multipurpose.oms.model.PaymentTransaction;
 import com.multipurpose.oms.repository.PaymentTransactionRepository;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -25,6 +28,10 @@ import java.util.UUID;
 public class PaymentService {
 
     private final PaymentTransactionRepository paymentTransactionRepository;
+    private final CircuitBreaker paymentGatewayCircuitBreaker;
+    private final Counter paymentsSuccessfulCounter;
+    private final Counter paymentsFailedCounter;
+    private final Timer paymentProcessingTimer;
 
     @Transactional(readOnly = true)
     public Page<PaymentTransaction> getAllPayments(Pageable pageable) {
@@ -90,29 +97,40 @@ public class PaymentService {
     }
 
     private void simulatePaymentProcessing(PaymentTransaction payment) {
+        Timer.Sample sample = Timer.start();
         try {
-            // Simulate processing delay
-            Thread.sleep(100);
+            paymentGatewayCircuitBreaker.executeSupplier(() -> {
+                try {
+                    // Simulate processing delay
+                    Thread.sleep(100);
 
-            // Mock payment success (90% success rate)
-            boolean success = Math.random() < 0.9;
+                    // Mock payment success (90% success rate)
+                    boolean success = Math.random() < 0.9;
 
-            if (success) {
-                payment.setStatus(PaymentStatus.SUCCESS);
-                payment.setProcessedAt(LocalDateTime.now());
-                payment.setGatewayResponse("Payment processed successfully");
-                log.info("Payment successful for transaction: {}", payment.getTransactionId());
-            } else {
-                payment.setStatus(PaymentStatus.FAILED);
-                payment.setFailureReason("Insufficient funds");
-                payment.setGatewayResponse("Payment declined by gateway");
-                log.warn("Payment failed for transaction: {}", payment.getTransactionId());
-            }
-
+                    if (success) {
+                        payment.setStatus(PaymentStatus.SUCCESS);
+                        payment.setProcessedAt(LocalDateTime.now());
+                        payment.setGatewayResponse("Payment processed successfully");
+                        log.info("Payment successful for transaction: {}", payment.getTransactionId());
+                        paymentsSuccessfulCounter.increment();
+                    } else {
+                        throw new RuntimeException("Payment declined by gateway");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Payment processing interrupted", e);
+                }
+                return null;
+            });
+        } catch (Exception e) {
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setFailureReason("Payment gateway error: " + e.getMessage());
+            payment.setGatewayResponse("Payment declined by gateway");
+            log.warn("Payment failed for transaction: {}", payment.getTransactionId());
+            paymentsFailedCounter.increment();
+        } finally {
+            sample.stop(paymentProcessingTimer);
             paymentTransactionRepository.save(payment);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.error("Payment processing interrupted", e);
         }
     }
 

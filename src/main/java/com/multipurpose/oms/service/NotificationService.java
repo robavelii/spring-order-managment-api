@@ -1,10 +1,13 @@
 package com.multipurpose.oms.service;
 
+import com.multipurpose.oms.event.NotificationEvent;
 import com.multipurpose.oms.exception.ResourceNotFoundException;
 import com.multipurpose.oms.model.*;
 import com.multipurpose.oms.repository.NotificationLogRepository;
 import com.multipurpose.oms.repository.NotificationTemplateRepository;
 import com.multipurpose.oms.repository.UserRepository;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.Counter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -29,6 +32,8 @@ public class NotificationService {
     private final NotificationLogRepository notificationLogRepository;
     private final NotificationTemplateRepository notificationTemplateRepository;
     private final UserRepository userRepository;
+    private final CircuitBreaker notificationServiceCircuitBreaker;
+    private final Counter notificationsSentCounter;
 
     private static final int MAX_RETRIES = 3;
 
@@ -60,8 +65,8 @@ public class NotificationService {
             throw new IllegalStateException("Template is not active");
         }
 
-        String content = processTemplate(template.getTemplate(), variables);
-        String subject = template.getSubject() != null ? processTemplate(template.getSubject(), variables) : null;
+        String content = processTemplateString(template.getTemplate(), variables);
+        String subject = template.getSubject() != null ? processTemplateString(template.getSubject(), variables) : null;
 
         NotificationLog notification = NotificationLog.builder()
                 .userId(userId)
@@ -86,28 +91,68 @@ public class NotificationService {
 
     private void sendNotificationAsync(NotificationLog notification) {
         try {
-            // Simulate sending delay
-            Thread.sleep(50);
+            notificationServiceCircuitBreaker.executeSupplier(() -> {
+                try {
+                    // Simulate sending delay
+                    Thread.sleep(50);
 
-            // Mock sending (95% success rate)
-            boolean success = Math.random() < 0.95;
+                    // Mock sending (95% success rate)
+                    boolean success = Math.random() < 0.95;
 
-            if (success) {
-                notification.setStatus(NotificationStatus.SENT);
-                notification.setSentAt(LocalDateTime.now());
-                notification.setDeliveredAt(LocalDateTime.now());
-                log.info("Notification sent successfully: {}", notification.getId());
-            } else {
-                notification.setStatus(NotificationStatus.FAILED);
-                notification.setErrorMessage("Failed to send notification");
-                log.warn("Notification failed: {}", notification.getId());
-            }
-
+                    if (success) {
+                        notification.setStatus(NotificationStatus.SENT);
+                        notification.setSentAt(LocalDateTime.now());
+                        notification.setDeliveredAt(LocalDateTime.now());
+                        log.info("Notification sent successfully: {}", notification.getId());
+                        notificationsSentCounter.increment();
+                    } else {
+                        throw new RuntimeException("Failed to send notification");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Notification sending interrupted", e);
+                }
+                return null;
+            });
+        } catch (Exception e) {
+            notification.setStatus(NotificationStatus.FAILED);
+            notification.setErrorMessage(e.getMessage());
+            log.warn("Notification failed: {}", notification.getId());
+        } finally {
             notificationLogRepository.save(notification);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.error("Notification sending interrupted", e);
         }
+    }
+
+    @Transactional
+    public NotificationLog sendNotification(NotificationEvent event) {
+        log.debug("Sending notification to: {} using template: {}", event.getRecipient(), event.getTemplateCode());
+
+        NotificationTemplate template = notificationTemplateRepository.findByCode(event.getTemplateCode())
+                .orElseThrow(() -> new ResourceNotFoundException("NotificationTemplate", "code", event.getTemplateCode()));
+
+        if (!template.getActive()) {
+            throw new IllegalStateException("Template is not active");
+        }
+
+        String processedSubject = template.getSubject() != null ? 
+            processTemplate(template.getSubject(), event.getTemplateVariables()) : null;
+        String processedContent = processTemplate(template.getTemplate(), event.getTemplateVariables());
+
+        NotificationLog notification = NotificationLog.builder()
+                .userId(event.getUserId())
+                .orderId(event.getOrderId())
+                .template(template)
+                .type(event.getType())
+                .status(NotificationStatus.PENDING)
+                .recipient(event.getRecipient())
+                .subject(processedSubject)
+                .content(processedContent)
+                .retryCount(0)
+                .build();
+
+        NotificationLog savedNotification = notificationLogRepository.save(notification);
+        sendNotificationAsync(savedNotification);
+        return savedNotification;
     }
 
     @Transactional
@@ -128,15 +173,30 @@ public class NotificationService {
         }
     }
 
-    private String processTemplate(String template, Map<String, String> variables) {
+    private String processTemplate(String template, Map<String, Object> variables) {
         String result = template;
-        Pattern pattern = Pattern.compile("\\{\\{(\\w+)\\}\\}");
+        Pattern pattern = Pattern.compile("\\{(\\w+)\\}");
+        Matcher matcher = pattern.matcher(template);
+
+        while (matcher.find()) {
+            String variable = matcher.group(1);
+            Object value = variables.get(variable);
+            String stringValue = value != null ? value.toString() : "";
+            result = result.replace("{" + variable + "}", stringValue);
+        }
+
+        return result;
+    }
+
+    private String processTemplateString(String template, Map<String, String> stringVariables) {
+        String result = template;
+        Pattern pattern = Pattern.compile("\\{(\\w+)\\}");
         Matcher matcher = pattern.matcher(template);
 
         while (matcher.find()) {
             String variable = matcher.group(1);
             String value = variables.getOrDefault(variable, "");
-            result = result.replace("{{" + variable + "}}", value);
+            result = result.replace("{" + variable + "}", value);
         }
 
         return result;

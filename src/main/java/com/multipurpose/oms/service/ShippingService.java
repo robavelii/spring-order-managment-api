@@ -20,6 +20,7 @@ import java.util.UUID;
  * Service for managing shipments
  */
 @Slf4j
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ShippingService {

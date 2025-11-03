@@ -23,6 +23,7 @@ import java.util.UUID;
  * Service for managing inventory with optimistic locking and retry logic
  */
 @Slf4j
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InventoryService {

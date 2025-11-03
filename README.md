@@ -1,14 +1,35 @@
-# Multipurpose Order Management System (OMS)
+# Tizaz  Order Management System (OMS)
 
-A robust, scalable, and secure Order Management System built with Spring Boot 3.2, demonstrating advanced proficiency in event-driven architecture, security, performance optimization, and observability.
+A robust, scalable, and secure Tizaz  Order Management System built with Spring Boot 3.2, demonstrating advanced proficiency in event-driven architecture, security, performance optimization, and observability.
+
+## 🏄‍♂️ Tizaz  Catalog
+
+### Product Categories
+- **Boards**: Various Tizaz boards (beginner, intermediate, advanced)
+- **Sails**: Different sail sizes and types
+- **Masts**: Carbon and aluminum masts
+- **Booms**: Adjustable booms
+- **Wetsuits**: Full suits, shorties, accessories
+- **Accessories**: Harnesses, fins, bags, etc.
+
+### Inventory Management
+- Real-time stock tracking across multiple warehouses
+- Automatic reorder level monitoring
+- Optimistic locking for concurrent updates
+- Low stock alerts
 
 ## 🚀 Features
 
 ### Core Functionality
 - **User Management**: Registration, authentication, and role-based access control (RBAC)
+- **Product & Inventory Management**: Tizaz  catalog with real-time inventory tracking
+- **Order Management**: Complete order lifecycle with saga pattern implementation
+- **Payment Processing**: Mock payment gateway integration with circuit breakers
+- **Shipping & Tracking**: Automated shipping with carrier integration simulation
+- **Notification System**: Multi-channel notifications (Email, SMS, Push)
 - **JWT Authentication**: Stateless authentication with access and refresh tokens
 - **Rate Limiting**: Protection against brute-force attacks
-- **Event-Driven Architecture**: Kafka-based asynchronous communication
+- **Event-Driven Architecture**: Kafka-based asynchronous communication with saga orchestration
 - **Distributed Caching**: Redis for performance optimization
 - **Database Migrations**: Flyway for version-controlled schema management
 
@@ -18,13 +39,27 @@ A robust, scalable, and secure Order Management System built with Spring Boot 3.
 - ✅ Role-based access control (ADMIN, STAFF, CUSTOMER, GUEST)
 - ✅ Rate limiting on authentication endpoints
 - ✅ CORS and CSRF protection
+- ✅ Input validation and sanitization
+- ✅ Correlation ID tracking for security auditing
 
 ### Observability
 - ✅ Spring Boot Actuator endpoints
-- ✅ Prometheus metrics
+- ✅ Prometheus metrics with custom business metrics
 - ✅ Grafana dashboards
 - ✅ Zipkin distributed tracing
-- ✅ Structured logging
+- ✅ Structured logging with correlation IDs
+- ✅ Circuit breaker monitoring
+- ✅ Performance metrics (order processing time, payment duration)
+
+### Advanced Features
+- ✅ **Event-Driven Saga Pattern**: Distributed transaction management across services
+- ✅ **Circuit Breakers**: Resilience4j for external service calls
+- ✅ **Optimistic Locking**: Concurrent inventory management
+- ✅ **Idempotency**: Duplicate request prevention
+- ✅ **Caching Strategy**: Multi-level caching with Redis
+- ✅ **Integration Testing**: Testcontainers for full-stack testing
+- ✅ **Custom Metrics**: Business KPIs monitoring
+- ✅ **Correlation Tracking**: End-to-end request tracing
 
 ## 📋 Prerequisites
 
@@ -141,6 +176,36 @@ curl -X GET http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <your-jwt-token>"
 ```
 
+### Create an Order
+```bash
+curl -X POST http://localhost:8080/api/v1/orders \
+  -H "Authorization: Bearer <your-jwt-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "items": [
+      {
+        "productId": "<product-uuid>",
+        "quantity": 2
+      }
+    ],
+    "shippingAddress": {
+      "recipientName": "John Doe",
+      "phoneNumber": "+1-555-0123",
+      "addressLine1": "123 Beach St",
+      "city": "San Diego",
+      "state": "CA",
+      "zipCode": "92101",
+      "country": "USA"
+    },
+    "notes": "Please handle with care"
+  }'
+```
+
+### Track Shipment
+```bash
+curl -X GET http://localhost:8080/api/v1/shipments/tracking/<tracking-number>
+```
+
 ## 📊 Monitoring & Observability
 
 ### Access Monitoring Tools
@@ -158,6 +223,12 @@ curl -X GET http://localhost:8080/api/v1/users/me \
 - **Application Metrics**: http://localhost:8080/actuator/metrics
 - **Prometheus Metrics**: http://localhost:8080/actuator/prometheus
 - **Health Check**: http://localhost:8080/actuator/health
+- **Custom Business Metrics**:
+  - `orders.placed.total` - Total orders placed
+  - `payments.successful.total` - Successful payments
+  - `inventory.reserved.total` - Inventory reservations
+  - `order.processing.duration` - Order processing time
+  - `payment.processing.duration` - Payment processing time
 
 ## 🗄️ Database
 
@@ -173,9 +244,16 @@ mvn flyway:migrate
 ```
 
 ### Database Schema
-- **users**: User accounts
+- **users**: User accounts with authentication details
 - **roles**: User roles (ADMIN, STAFF, CUSTOMER, GUEST)
 - **user_roles**: Many-to-many relationship between users and roles
+- **products**: Tizaz  catalog
+- **inventory**: Stock levels across warehouses
+- **orders**: Order management with status tracking
+- **order_items**: Individual items within orders
+- **payment_transactions**: Payment processing records
+- **shipments**: Shipping and tracking information
+- **notification_logs**: Notification delivery tracking
 
 ## 🧪 Testing
 
@@ -224,17 +302,38 @@ order-management-system/
 │   ├── main/
 │   │   ├── java/com/multipurpose/oms/
 │   │   │   ├── config/          # Configuration classes
+│   │   │   │   ├── CacheConfig.java
+│   │   │   │   ├── CircuitBreakerConfig.java
+│   │   │   │   ├── CorrelationIdFilter.java
+│   │   │   │   ├── KafkaConfig.java
+│   │   │   │   ├── MetricsConfig.java
+│   │   │   │   └── SecurityConfig.java
 │   │   │   ├── controller/      # REST controllers
+│   │   │   │   ├── AuthController.java
+│   │   │   │   ├── InventoryController.java
+│   │   │   │   ├── OrderController.java
+│   │   │   │   ├── PaymentController.java
+│   │   │   │   ├── ProductController.java
+│   │   │   │   └── ShippingController.java
 │   │   │   ├── dto/             # Data Transfer Objects
+│   │   │   ├── event/           # Event classes for Kafka
+│   │   │   │   ├── OrderPlacedEvent.java
+│   │   │   │   ├── PaymentSuccessfulEvent.java
+│   │   │   │   ├── InventoryReservedEvent.java
+│   │   │   │   └── NotificationEvent.java
 │   │   │   ├── exception/       # Custom exceptions
 │   │   │   ├── model/           # JPA entities
 │   │   │   ├── repository/      # Data access layer
 │   │   │   ├── security/        # Security configuration
 │   │   │   └── service/         # Business logic
+│   │   │       ├── OrderEventListener.java
+│   │   │       ├── NotificationEventListener.java
+│   │   │       └── [Other services]
 │   │   └── resources/
 │   │       ├── db/migration/    # Flyway migrations
 │   │       └── application.yml  # Application configuration
 │   └── test/                    # Test classes
+│       └── java/com/multipurpose/oms/integration/
 ├── docker-compose.yml           # Docker Compose configuration
 ├── Dockerfile                   # Docker image definition
 ├── pom.xml                      # Maven dependencies

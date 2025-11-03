@@ -1,5 +1,6 @@
 package com.multipurpose.oms.service;
 
+import com.multipurpose.oms.config.CacheConfig;
 import com.multipurpose.oms.dto.ProductDto;
 import com.multipurpose.oms.exception.ResourceAlreadyExistsException;
 import com.multipurpose.oms.exception.ResourceNotFoundException;
@@ -59,7 +60,7 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "products", key = "#id")
+    @Cacheable(value = CacheConfig.PRODUCTS_CACHE, key = "#id")
     public ProductDto getProductById(UUID id) {
         log.debug("Fetching product with id: {}", id);
         Product product = productRepository.findById(id)
@@ -68,7 +69,7 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "products", key = "#sku")
+    @Cacheable(value = CacheConfig.PRODUCTS_CACHE, key = "'sku:' + #sku")
     public ProductDto getProductBySku(String sku) {
         log.debug("Fetching product with SKU: {}", sku);
         Product product = productRepository.findBySku(sku)
@@ -93,7 +94,7 @@ public class ProductService {
     }
 
     @Transactional
-    @CachePut(value = "products", key = "#id")
+    @CachePut(value = CacheConfig.PRODUCTS_CACHE, key = "#id")
     public ProductDto updateProduct(UUID id, ProductDto productDto) {
         log.debug("Updating product with id: {}", id);
         
@@ -134,7 +135,7 @@ public class ProductService {
     }
 
     @Transactional
-    @CacheEvict(value = "products", key = "#id")
+    @CacheEvict(value = CacheConfig.PRODUCTS_CACHE, key = "#id")
     public void deleteProduct(UUID id) {
         log.debug("Deleting product with id: {}", id);
         
@@ -147,7 +148,7 @@ public class ProductService {
     }
 
     @Transactional
-    @CachePut(value = "products", key = "#id")
+    @CachePut(value = CacheConfig.PRODUCTS_CACHE, key = "#id")
     public ProductDto deactivateProduct(UUID id) {
         log.debug("Deactivating product with id: {}", id);
         

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Product entity representing windsurf equipment and accessories
+ * Product entity representing Tizaz  and accessories
  */
 @Data
 @Builder

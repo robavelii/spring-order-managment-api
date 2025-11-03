@@ -15,6 +15,21 @@ import java.util.stream.Collectors;
 
 @Getter
 public class UserPrincipal implements UserDetails {
+    
+    @Override
+    public String getUsername() {
+        return username;
+    }
+    
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return authorities;
+    }
+    
+    @Override
+    public String getPassword() {
+        return password;
+    }
     private static final long serialVersionUID = 1L;
 
     private final UUID id;
