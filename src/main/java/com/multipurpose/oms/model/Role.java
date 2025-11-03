@@ -1,21 +1,5 @@
 package com.multipurpose.oms.model;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
-@Getter
-@AllArgsConstructor
-public enum RoleName {
-    ROLE_ADMIN("ROLE_ADMIN"),
-    ROLE_STAFF("ROLE_STAFF"),
-    ROLE_CUSTOMER("ROLE_CUSTOMER"),
-    ROLE_GUEST("ROLE_GUEST");
-
-    private final String name;
-}
-
-package com.multipurpose.oms.model;
-
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,37 +1,68 @@
 global:
-  scrape_interval: 5s
-  evaluation_interval: 5s
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
 
 scrape_configs:
+  # Spring Boot application metrics
   - job_name: 'spring-application'
     metrics_path: '/actuator/prometheus'
     scrape_interval: 5s
     static_configs:
-      - targets: ['host.docker.internal:8080']
+      - targets: ['app:8080']
         labels:
           application: 'multipurpose-oms'
 
+  # Prometheus self-monitoring
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
 
-  - job_name: 'grafana'
+  # Node exporter (for host metrics)
+  - job_name: 'node'
     static_configs:
-      - targets: ['grafana:3000']
+      - targets: ['node_exporter:9100']
 
-  - job_name: 'zipkin'
-    metrics_path: '/metrics'
+  # cAdvisor (container metrics)
+  - job_name: 'cadvisor'
     static_configs:
-      - targets: ['zipkin:9411']
+      - targets: ['cadvisor:8080']
 
-  - job_name: 'kafka'
-    static_configs:
-      - targets: ['kafka:7071']
-
-  - job_name: 'postgres'
-    static_configs:
-      - targets: ['postgres:5432']
-
+  # Redis metrics
   - job_name: 'redis'
     static_configs:
       - targets: ['redis:6379']
+    metrics_path: /metrics
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: redis:9121  # redis_exporter
+    
+  # PostgreSQL metrics
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    metrics_path: /metrics
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: postgres_exporter:9187
+
+  # Kafka metrics
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka:7071']
+    metrics_path: /metrics
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: kafka-exporter:9308

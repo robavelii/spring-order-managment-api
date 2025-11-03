@@ -100,8 +100,9 @@ logging:
 # Custom Application Properties
 app:
   jwt:
-    secret: ${JWT_SECRET:your-256-bit-secret}
+    secret: ${JWT_SECRET:dGhpc2lzYXZlcnlsb25nc2VjcmV0a2V5Zm9yand0dG9rZW5nZW5lcmF0aW9uMTIzNDU2Nzg5MA==}
     expiration-ms: 86400000 # 24 hours
+    refresh-expiration-ms: 604800000 # 7 days
     issuer: OrderManagementSystem
   
   cors:
