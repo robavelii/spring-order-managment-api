@@ -44,7 +44,7 @@ public class UserDto {
     private boolean enabled;
     
     // Mapper method to convert entity to DTO
-    public static UserDto fromEntity(com.windsurf.oms.model.User user) {
+    public static UserDto fromEntity(com.multipurpose.oms.model.User user) {
         return UserDto.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -59,8 +59,8 @@ public class UserDto {
     }
     
     // Mapper method to convert DTO to entity
-    public com.windsurf.oms.model.User toEntity() {
-        return com.windsurf.oms.model.User.builder()
+    public com.multipurpose.oms.model.User toEntity() {
+        return com.multipurpose.oms.model.User.builder()
                 .id(this.id)
                 .username(this.username)
                 .email(this.email)

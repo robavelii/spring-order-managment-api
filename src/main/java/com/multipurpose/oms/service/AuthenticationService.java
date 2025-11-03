@@ -6,12 +6,9 @@ import com.multipurpose.oms.dto.UserDto;
 import com.multipurpose.oms.exception.AuthenticationException;
 import com.multipurpose.oms.model.User;
 import com.multipurpose.oms.repository.UserRepository;
+import com.multipurpose.oms.security.CustomUserDetailsService;
 import com.multipurpose.oms.security.JwtTokenProvider;
 import com.multipurpose.oms.security.UserPrincipal;
-import io.github.bucket4j.Bandwidth;
-import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Bucket4j;
-import io.github.bucket4j.Refill;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -23,8 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -36,29 +31,27 @@ public class AuthenticationService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final UserService userService;
+    private final CustomUserDetailsService customUserDetailsService;
+    private final RateLimitService rateLimitService;
 
-    // In-memory rate limiting buckets (in production, use Redis for distributed rate limiting)
-    private final Map<String, Bucket> loginBuckets = new ConcurrentHashMap<>();
-    private final int MAX_ATTEMPTS = 5;
-    private final int REFILL_DURATION_MINUTES = 15;
+    // Rate limiting configuration
+    private static final int MAX_ATTEMPTS = 5;
+    private static final int REFILL_DURATION_MINUTES = 15;
 
     @Transactional
     public JwtAuthenticationResponse authenticateUser(LoginRequest loginRequest) {
-        // Check rate limiting
-        Bucket bucket = loginBuckets.computeIfAbsent(
-                loginRequest.getUsernameOrEmail(),
-                k -> createNewBucket()
-        );
-
-        if (!bucket.tryConsume(1)) {
-            log.warn("Too many login attempts for user: {}", loginRequest.getUsernameOrEmail());
+        String identifier = loginRequest.getUsernameOrEmail();
+        
+        // Check distributed rate limiting
+        if (!rateLimitService.tryConsume(identifier, MAX_ATTEMPTS, Duration.ofMinutes(REFILL_DURATION_MINUTES))) {
+            log.warn("Too many login attempts for user: {}", identifier);
             throw new AuthenticationException("Too many login attempts. Please try again later.");
         }
 
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
-                            loginRequest.getUsernameOrEmail(),
+                            identifier,
                             loginRequest.getPassword()
                     )
             );
@@ -73,8 +66,8 @@ public class AuthenticationService {
             UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
             UserDto user = userService.getUserById(userPrincipal.getId());
             
-            // Clear rate limiting on successful login
-            loginBuckets.remove(loginRequest.getUsernameOrEmail());
+            // Reset rate limiting on successful login (distributed)
+            rateLimitService.reset(identifier);
             
             return JwtAuthenticationResponse.builder()
                     .accessToken(accessToken)
@@ -83,7 +76,7 @@ public class AuthenticationService {
                     .build();
                     
         } catch (org.springframework.security.core.AuthenticationException e) {
-            log.error("Authentication failed for user: {}", loginRequest.getUsernameOrEmail(), e);
+            log.error("Authentication failed for user: {}", identifier, e);
             throw new AuthenticationException("Invalid username or password");
         }
     }
@@ -99,15 +92,17 @@ public class AuthenticationService {
             throw new AuthenticationException("Email is already in use!");
         }
 
-        // Create new user
+        // Create new user (this will hash the password)
         UserDto newUser = userService.createUser(userDto);
         
-        // Authenticate the user
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        userDto.getUsername(),
-                        userDto.getPassword()
-                )
+        // Load the user details and create authentication directly (no need to re-authenticate)
+        UserPrincipal userPrincipal = (UserPrincipal) customUserDetailsService.loadUserByUsername(userDto.getUsername());
+        
+        // Create authentication object directly
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                userPrincipal,
+                null,
+                userPrincipal.getAuthorities()
         );
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -140,13 +135,6 @@ public class AuthenticationService {
                 .accessToken(newAccessToken)
                 .refreshToken(newRefreshToken)
                 .user(UserDto.fromEntity(user))
-                .build();
-    }
-
-    private Bucket createNewBucket() {
-        return Bucket4j.builder()
-                .addLimit(Bandwidth.simple(MAX_ATTEMPTS, 
-                        Duration.ofMinutes(REFILL_DURATION_MINUTES)))
                 .build();
     }
 }

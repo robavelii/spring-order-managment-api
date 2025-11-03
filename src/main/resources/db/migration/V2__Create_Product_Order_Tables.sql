@@ -227,10 +227,10 @@ ON CONFLICT (code) DO NOTHING;
 -- Insert sample notification templates
 INSERT INTO notification_templates (code, name, type, subject, template, active)
 VALUES 
-    ('ORDER_PLACED', 'Order Placed', 'EMAIL', 'Order Confirmation - {{orderNumber}}', 
-     'Dear {{customerName}},\n\nYour order {{orderNumber}} has been successfully placed.\n\nOrder Total: ${{totalAmount}}\n\nThank you for your purchase!', true),
-    ('ORDER_SHIPPED', 'Order Shipped', 'EMAIL', 'Your Order Has Shipped - {{orderNumber}}', 
-     'Dear {{customerName}},\n\nYour order {{orderNumber}} has been shipped.\n\nTracking Number: {{trackingNumber}}\n\nEstimated Delivery: {{estimatedDelivery}}', true),
-    ('PAYMENT_FAILED', 'Payment Failed', 'EMAIL', 'Payment Failed - {{orderNumber}}', 
-     'Dear {{customerName}},\n\nWe were unable to process your payment for order {{orderNumber}}.\n\nPlease update your payment information.', true)
+    ('ORDER_PLACED', 'Order Placed', 'EMAIL', 'Order Confirmation - {orderNumber}', 
+     'Dear {customerName},\n\nYour order {orderNumber} has been successfully placed.\n\nOrder Total: ${totalAmount}\n\nThank you for your purchase!', true),
+    ('ORDER_SHIPPED', 'Order Shipped', 'EMAIL', 'Your Order Has Shipped - {orderNumber}', 
+     'Dear {customerName},\n\nYour order {orderNumber} has been shipped.\n\nTracking Number: {trackingNumber}\n\nEstimated Delivery: {estimatedDelivery}', true),
+    ('PAYMENT_FAILED', 'Payment Failed', 'EMAIL', 'Payment Failed - {orderNumber}', 
+     'Dear {customerName},\n\nWe were unable to process your payment for order {orderNumber}.\n\nPlease update your payment information.', true)
 ON CONFLICT (code) DO NOTHING;

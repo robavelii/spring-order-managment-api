@@ -34,7 +34,7 @@ services:
 
   # Zookeeper for Kafka
   zookeeper:
-    image: zookeeper:latest
+    image: confluentinc/cp-zookeeper:latest
     container_name: multipurpose_oms_zookeeper
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -47,27 +47,30 @@ services:
 
   # Kafka
   kafka:
-    image: apache/kafka:latest
+    image: confluentinc/cp-kafka:7.4.0
     container_name: multipurpose_oms_kafka
     depends_on:
       - zookeeper
     ports:
       - "9092:9092"
-      - "9093:9093"
+      - "29092:29092"
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_HOST://kafka:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1"]
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "kafka:29092"]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -112,8 +115,10 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
-    depends_on:
-      - app
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
 
   # Grafana for visualization
   grafana:
@@ -126,8 +131,6 @@ services:
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_USERS_ALLOW_SIGN_UP=false
-    depends_on:
-      - prometheus
 
   # Zipkin for distributed tracing
   zipkin:
@@ -137,9 +140,6 @@ services:
       - "9411:9411"
     environment:
       - STORAGE_TYPE=mem
-      - RABBIT_ADDRESSES=rabbitmq
-    depends_on:
-      - app
 
 volumes:
   postgres_data:
